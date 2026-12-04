@@ -5,8 +5,8 @@ from oddsyorkie import OddsYorkie
 
 
 def decimal(prices, outcome):
-    selection = prices.get(outcome)
-    return f"{selection['decimal']:.2f}" if selection else "-"
+    price = (prices.get(outcome) or {}).get("decimal")
+    return f"{price:.2f}" if price else "-"
 
 
 def main():
