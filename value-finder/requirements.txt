@@ -1,2 +1,2 @@
-oddsyorkie>=0.1.0
+oddsyorkie @ git+https://github.com/oddsyorkie/oddsyorkie-python
 python-dotenv>=1.0
