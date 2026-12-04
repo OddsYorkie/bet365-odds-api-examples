@@ -3,6 +3,7 @@ const KEY_PROPERTY = 'ODDSYORKIE_API_KEY';
 const SHEET_NAME = 'Live odds';
 const MARKETS = ['match.result', 'match.btts'];
 const PRICE_CACHE_SECONDS = 15;
+const IDS_PER_REQUEST = 25;
 
 function onOpen() {
   SpreadsheetApp.getUi()
@@ -38,13 +39,32 @@ function oddsYorkie(path, params) {
     headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
     muteHttpExceptions: true,
   });
-  const body = JSON.parse(response.getContentText() || '{}');
+  const status = response.getResponseCode();
+  const text = response.getContentText();
+  let body = null;
+  try {
+    body = JSON.parse(text);
+  } catch (error) {
+    body = null;
+  }
 
-  if (response.getResponseCode() >= 400) {
-    const error = body.error || {};
-    throw new Error(`OddsYorkie ${response.getResponseCode()} ${error.code || ''}: ${error.message || body.message || 'request failed'}`);
+  if (status >= 400) {
+    const error = (body && body.error) || {};
+    const message = error.message || (body && body.message) || text.slice(0, 200) || 'request failed';
+    throw new Error(`OddsYorkie ${status} ${error.code || ''}: ${message}`);
+  }
+  if (body === null) {
+    throw new Error(`OddsYorkie ${status}: the answer was not JSON: ${text.slice(0, 200)}`);
   }
   return body;
+}
+
+function chunks(items, size) {
+  const groups = [];
+  for (let start = 0; start < items.length; start += size) {
+    groups.push(items.slice(start, start + size));
+  }
+  return groups;
 }
 
 function decimalPrice(selection) {
@@ -56,14 +76,16 @@ function refreshLiveOdds() {
   const rows = [];
 
   if (live.data.length > 0) {
-    const odds = oddsYorkie('/odds', {
-      matches: live.data.map((match) => match.id).join(','),
-      markets: MARKETS.join(','),
-      fields: 'state,markets',
-    });
     const oddsByMatch = {};
-    odds.data.forEach((entry) => {
-      oddsByMatch[entry.match] = entry.data;
+    chunks(live.data.map((match) => match.id), IDS_PER_REQUEST).forEach((ids) => {
+      const odds = oddsYorkie('/odds', {
+        matches: ids.join(','),
+        markets: MARKETS.join(','),
+        fields: 'state,markets',
+      });
+      odds.data.forEach((entry) => {
+        oddsByMatch[entry.match] = entry.data;
+      });
     });
 
     live.data.forEach((match) => {
@@ -73,8 +95,9 @@ function refreshLiveOdds() {
       }
       const state = data.state || {};
       const score = state.score || {};
-      const result = data.markets['match.result'] || {};
-      const btts = data.markets['match.btts'] || {};
+      const markets = data.markets || {};
+      const result = markets['match.result'] || {};
+      const btts = markets['match.btts'] || {};
       rows.push([
         match.id,
         match.competition.name,
@@ -131,8 +154,8 @@ function ODDSYORKIE_PRICE(matchId, market, outcome, line) {
   let markets = JSON.parse(cache.get(cacheKey) || 'null');
 
   if (!markets) {
-    markets = oddsYorkie(`/matches/${encodeURIComponent(matchId)}/odds`, { markets: market, fields: 'markets' }).data;
-    markets = markets ? markets.markets : {};
+    const data = oddsYorkie(`/matches/${encodeURIComponent(matchId)}/odds`, { markets: market, fields: 'markets' }).data;
+    markets = (data && data.markets) || {};
     cache.put(cacheKey, JSON.stringify(markets), PRICE_CACHE_SECONDS);
   }
 
