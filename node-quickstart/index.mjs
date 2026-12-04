@@ -11,17 +11,16 @@ async function oddsYorkie(path, params = {}) {
   Object.entries(params).forEach(([name, value]) => url.searchParams.set(name, value));
 
   const response = await fetch(url, { headers: { Authorization: `Bearer ${API_KEY}`, Accept: 'application/json' } });
-  const body = await response.json();
 
   if (!response.ok) {
-    const { code, message } = body.error ?? {};
+    const text = await response.text();
     const retry = response.headers.get('Retry-After');
-    throw new Error(`${response.status} ${code}: ${message}${retry ? ` Retry in ${retry}s.` : ''}`);
+    throw new Error(`${response.status} ${response.statusText}: ${text.slice(0, 500)}${retry ? ` Retry in ${retry}s.` : ''}`);
   }
-  return body;
+  return response.json();
 }
 
-const decimal = (selection) => (selection ? selection.decimal.toFixed(2) : '-');
+const decimal = (selection) => (selection?.decimal ? selection.decimal.toFixed(2) : '-');
 
 const live = await oddsYorkie('/matches', { status: 'live', has_odds: 1, limit: 20 });
 if (live.data.length === 0) {

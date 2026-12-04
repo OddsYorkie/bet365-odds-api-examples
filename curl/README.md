@@ -1,6 +1,6 @@
 # curl
 
-Copy-paste calls to the OddsYorkie API. Each one works on a free key, apart from the last section.
+Copy-paste calls to the OddsYorkie API. Every call works on a free OddsYorkie key. The RapidAPI section needs a RapidAPI key instead, and the last section shows the `403` a free key gets for paid topics.
 
 Load your key first:
 
@@ -25,12 +25,19 @@ curl -s "https://oddsyorkie.com/api/v2/matches?status=live&has_odds=1&limit=10" 
   -H "Authorization: Bearer $ODDSYORKIE_API_KEY" | jq '.data[] | {id, home: .home.name, away: .away.name}'
 ```
 
-Keep a match id for the calls below:
+Keep a match id for the calls below. This takes a live match, or the next priced one when nothing is live:
 
 ```bash
 MATCH_ID=$(curl -s "https://oddsyorkie.com/api/v2/matches?status=live&has_odds=1&limit=1" \
-  -H "Authorization: Bearer $ODDSYORKIE_API_KEY" | jq -r '.data[0].id')
+  -H "Authorization: Bearer $ODDSYORKIE_API_KEY" | jq -r '.data[0].id // empty')
+if [ -z "$MATCH_ID" ]; then
+  MATCH_ID=$(curl -s "https://oddsyorkie.com/api/v2/matches?status=scheduled&has_odds=1&limit=1" \
+    -H "Authorization: Bearer $ODDSYORKIE_API_KEY" | jq -r '.data[0].id // empty')
+fi
+echo "${MATCH_ID:-No priced matches right now}"
 ```
+
+This one needs `jq`. Before kick-off there are usually no stats held yet, so the stats call below answers with `data` set to `null`.
 
 ## One day's fixtures in your time zone
 
@@ -107,6 +114,8 @@ curl -s "https://oddsyorkie.com/api/v2/refs?source=bet365&type=fixture&id=205556
 ```
 
 ## Through RapidAPI
+
+Put your RapidAPI key in `RAPIDAPI_KEY` in `.env`. It is a different key from the one oddsyorkie.com gives you.
 
 ```bash
 curl -s "https://oddsyorkie.p.rapidapi.com/api/v2/matches?status=live&limit=5" \

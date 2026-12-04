@@ -1,4 +1,4 @@
-oddsyorkie[pandas]>=0.1.0
+oddsyorkie[pandas] @ git+https://github.com/oddsyorkie/oddsyorkie-python
 matplotlib>=3.5
 python-dotenv>=1.0
 jupyterlab>=4

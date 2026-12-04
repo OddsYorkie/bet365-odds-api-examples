@@ -14,9 +14,11 @@ The key is kept in the script's properties, not in a cell, so it does not show i
 
 ## What you get
 
-**Refresh live odds** writes one row per live match: competition, teams, score, minute, full-time result and both teams to score. It costs two requests, whatever the number of matches.
+**Refresh live odds** writes one row per live match, up to 50: competition, teams, score, minute, full-time result and both teams to score. It costs one request for the matches and one for every 25 matches' odds, so two or three requests. The odds are asked for 25 at a time to keep each URL well inside Apps Script's limit.
 
-**Refresh every 5 minutes** adds a time trigger, and **Stop refreshing** removes it. Every 5 minutes is about 576 requests a day, inside the Free plan's 1,000.
+**Refresh every 5 minutes** adds a time trigger, and **Stop refreshing** removes it. Every 5 minutes is 288 refreshes a day, so 576 requests, or up to 864 when more than 25 matches are live: inside the Free plan's 1,000, with little room to spare.
+
+If the API answers with an error, the script stops with the status and the API's message, such as `OddsYorkie 401 unauthenticated: ...`.
 
 **ODDSYORKIE_PRICE** reads one price into a cell:
 

@@ -13,4 +13,6 @@ cp .env.example .env   # then put your key in .env
 jupyter lab live-corners.ipynb
 ```
 
+`requirements.txt` installs the [oddsyorkie](https://github.com/oddsyorkie/oddsyorkie-python) SDK from GitHub, as it is not on PyPI yet, so you need `git` installed. See [the Python SDK](../README.md#the-python-sdk) to use a local checkout instead.
+
 A free key works. A run makes one request for the matches, one for all their odds and one per match for stats, so about 12 requests for 10 matches. Run it while games are being played. With no live matches it stops at the first table and says so.

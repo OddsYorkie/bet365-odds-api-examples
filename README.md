@@ -19,7 +19,7 @@ Get a key at [oddsyorkie.com](https://oddsyorkie.com), or use the [RapidAPI list
 | [python-quickstart](python-quickstart) | Python | Lists live matches with their score and full-time result prices |
 | [notebooks](notebooks) | Python, Jupyter | Live matches, odds and stats in pandas, with a chart of corners |
 | [telegram-odds-alerts](telegram-odds-alerts) | Python | Sends a Telegram message when a price moves more than a set percentage |
-| [value-finder](value-finder) | Python | Compares two bet365 markets with the margin removed and flags prices that disagree |
+| [value-finder](value-finder) | Python | Flags double chance prices that pay more than the full-time result market implies, with the margin removed |
 | [google-sheets](google-sheets) | Apps Script | A menu and a custom function that pull live prices into a Google Sheet |
 | [node-quickstart](node-quickstart) | JavaScript | The quickstart with plain `fetch` in Node 18 or later |
 | [curl](curl) | Shell | Copy-paste calls for every free endpoint |
@@ -28,17 +28,23 @@ Each folder has its own README, its dependencies and a `.env.example`. Copy it t
 
 ## The Python SDK
 
-The Python examples use [oddsyorkie](https://github.com/oddsyorkie/oddsyorkie-python), the Python client:
+The Python examples use [oddsyorkie](https://github.com/oddsyorkie/oddsyorkie-python), the Python client. It is not on PyPI yet, so each example's `requirements.txt` installs it from GitHub, which needs `git` on your machine:
 
 ```bash
-pip install oddsyorkie
+pip install -r requirements.txt
 ```
 
-To use a local checkout of the SDK instead, clone it next to this repository and install it in editable mode before the example's requirements:
+To install it on its own:
 
 ```bash
-pip install -e ../oddsyorkie-python
+pip install "oddsyorkie @ git+https://github.com/oddsyorkie/oddsyorkie-python"
+```
+
+To work against a local checkout of the SDK instead, clone it next to this repository, then from inside an example folder install the requirements and the checkout over them:
+
+```bash
 pip install -r requirements.txt
+pip install -e ../../oddsyorkie-python
 ```
 
 ## Links
@@ -50,10 +56,6 @@ pip install -r requirements.txt
 - [Python SDK](https://github.com/oddsyorkie/oddsyorkie-python)
 
 The examples are for learning and building. None of them is betting advice.
-
-## GitHub topics
-
-To set on the repository: `bet365`, `bet365-api`, `odds-api`, `football-odds`, `sports-betting`, `python`.
 
 ## Licence
 

@@ -13,6 +13,8 @@ cp .env.example .env   # then put your key in .env
 python main.py
 ```
 
+`requirements.txt` installs the [oddsyorkie](https://github.com/oddsyorkie/oddsyorkie-python) SDK from GitHub, as it is not on PyPI yet, so you need `git` installed. See [the Python SDK](../README.md#the-python-sdk) to use a local checkout instead.
+
 ```
 Match                                            Score  Min   Home   Draw   Away
 Estudiantes de Querétaro FC v Metaleros de Zimap   2-1   79   1.08   8.00  29.00
