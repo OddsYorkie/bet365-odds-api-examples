@@ -1,0 +1,14 @@
+{
+  "name": "oddsyorkie-node-quickstart",
+  "version": "1.0.0",
+  "private": true,
+  "description": "List live football matches and their bet365 prices with the OddsYorkie API, using fetch.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node index.mjs"
+  }
+}
