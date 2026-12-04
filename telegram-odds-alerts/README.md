@@ -20,12 +20,19 @@ python alerts.py                          # watch up to 10 live matches
 python alerts.py MATCH_ID MATCH_ID        # watch the matches you choose
 ```
 
-A message looks like this:
+`requirements.txt` installs the [oddsyorkie](https://github.com/oddsyorkie/oddsyorkie-python) SDK from GitHub, as it is not on PyPI yet, so you need `git` installed. See [the Python SDK](../README.md#the-python-sdk) to use a local checkout instead.
+
+Each poll sends at most one message per match, with every price that moved:
 
 ```
-Estudiantes de Querétaro FC v Metaleros de Zimapan
-match.result draw: 8.00 -> 10.00 (+25.0%)
+Chelsea v Liverpool
+match.result draw: 3.75 -> 4.50 (+20.0%)
+goals.match line 2.5 over: 1.53 -> 1.80 (+17.6%)
 ```
+
+Rows of a list market are told apart by their line, or by their target in markets such as `corners.race`. A suspended price is `null` and is skipped until it comes back.
+
+If a request to OddsYorkie or Telegram fails, it prints a short reason and tries again on the next poll; only a rejected OddsYorkie key stops it. When Telegram asks it to slow down, it waits as long as Telegram says. Telegram errors show the status and Telegram's description, never the bot token.
 
 ## Settings
 

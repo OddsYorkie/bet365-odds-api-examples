@@ -2,30 +2,61 @@
 
 import argparse
 import os
+import sys
 import time
 
 import httpx
 from dotenv import load_dotenv
-from oddsyorkie import OddsYorkie, RateLimitError
+from oddsyorkie import AuthenticationError, OddsYorkie, OddsYorkieError, RateLimitError
 
 TELEGRAM_API = "https://api.telegram.org"
+TELEGRAM_ATTEMPTS = 3
+
+
+class TelegramError(Exception):
+    """Telegram refused or could not be reached. The message never holds the bot token."""
 
 
 def prices(markets):
-    """Flatten an odds `markets` object into {(market, line, outcome): decimal price}."""
+    """Flatten an odds `markets` object into {(market, row, outcome): decimal price}.
+
+    A row is named by its plain values, such as `line 2.5` or `target 7`, so the
+    rows of a list market stay apart. Suspended selections are null and left out.
+    """
     flat = {}
+
+    def walk(value, market, row):
+        if isinstance(value, list):
+            for item in value:
+                walk(item, market, row)
+        elif isinstance(value, dict):
+            if "decimal" in value:
+                if value["decimal"]:
+                    flat[(market, row[:-1], row[-1])] = value["decimal"]
+                return
+            labels = tuple(f"{name} {label(field)}" for name, field in value.items() if is_label(field))
+            for name, field in value.items():
+                if isinstance(field, (dict, list)) and not is_label(field):
+                    walk(field, market, row + labels + (name,))
+
     for market, value in markets.items():
-        for entry in value if isinstance(value, list) else [value]:
-            line = entry.get("line")
-            for outcome, price in entry.items():
-                if isinstance(price, dict) and "decimal" in price:
-                    flat[(market, line, outcome)] = price["decimal"]
+        walk(value, market, ())
     return flat
 
 
+def is_label(field):
+    if isinstance(field, bool):
+        return False
+    return isinstance(field, (str, int, float)) or (isinstance(field, list) and all(isinstance(item, str) for item in field))
+
+
+def label(field):
+    return ", ".join(field) if isinstance(field, list) else str(field)
+
+
 def describe(key):
-    market, line, outcome = key
-    return f"{market} {outcome}" if line is None else f"{market} {line} {outcome}"
+    market, row, outcome = key
+    return " ".join((market, *row, outcome))
 
 
 def moves(baseline, latest, threshold):
@@ -41,13 +72,47 @@ def moves(baseline, latest, threshold):
 
 
 def send_telegram(token, chat_id, text):
-    response = httpx.post(f"{TELEGRAM_API}/bot{token}/sendMessage", json={"chat_id": chat_id, "text": text}, timeout=10)
-    response.raise_for_status()
+    """Send one message, waiting out Telegram's 429s. Errors name the status and Telegram's description only."""
+    for _ in range(TELEGRAM_ATTEMPTS):
+        try:
+            response = httpx.post(f"{TELEGRAM_API}/bot{token}/sendMessage", json={"chat_id": chat_id, "text": text}, timeout=10)
+        except httpx.HTTPError as error:
+            raise TelegramError(f"could not reach Telegram ({type(error).__name__})") from None
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        if response.status_code == 429:
+            time.sleep((body.get("parameters") or {}).get("retry_after", 5))
+            continue
+        if response.is_error:
+            raise TelegramError(f"{response.status_code} {body.get('description', 'no description')}")
+        return
+    raise TelegramError(f"429 still rate limited after {TELEGRAM_ATTEMPTS} attempts")
+
+
+def send_or_report(token, chat_id, text):
+    try:
+        send_telegram(token, chat_id, text)
+    except TelegramError as error:
+        print(f"Telegram: {error}")
+        return False
+    return True
 
 
 def pick_live_matches(client, count):
     page = client.matches.list(status="live", has_odds=True, limit=count)
     return {match["id"]: f"{match['home']['name']} v {match['away']['name']}" for match in page.data}
+
+
+def watched_matches(client, match_ids):
+    if not match_ids:
+        return pick_live_matches(client, 10)
+    names = {}
+    for match_id in match_ids:
+        match = client.matches.get(match_id).data
+        names[match_id] = f"{match['home']['name']} v {match['away']['name']}"
+    return names
 
 
 def main():
@@ -68,13 +133,13 @@ def main():
 
     client = OddsYorkie()
     match_ids = args.match_ids or [m for m in os.environ.get("MATCH_IDS", "").split(",") if m]
-    names = {match_id: match_id for match_id in match_ids} if match_ids else pick_live_matches(client, 10)
+    try:
+        names = watched_matches(client, match_ids)
+    except OddsYorkieError as error:
+        sys.exit(f"OddsYorkie: {error}")
     if not names:
         print("No live matches with prices right now.")
         return
-    for match_id in match_ids:
-        match = client.matches.get(match_id).data
-        names[match_id] = f"{match['home']['name']} v {match['away']['name']}"
 
     plural = "match" if len(names) == 1 else "matches"
     print(f"Watching {len(names)} {plural} for moves of {args.threshold}% or more. Ctrl+C to stop.")
@@ -82,29 +147,41 @@ def main():
     polls = 0
     while args.polls is None or polls < args.polls:
         polls += 1
+        wait = args.interval
         try:
             odds = client.odds.batch(list(names), markets=args.markets, fields="markets")
+        except AuthenticationError as error:
+            sys.exit(f"OddsYorkie: {error}")
         except RateLimitError as error:
-            time.sleep(error.retry_after or args.interval)
-            continue
+            print(f"OddsYorkie: {error}")
+            wait = error.retry_after or args.interval
+            odds = None
+        except OddsYorkieError as error:
+            print(f"OddsYorkie: {error}")
+            odds = None
 
-        for entry in odds.data:
+        for entry in odds.data if odds else []:
             if entry["data"] is None:
                 continue
-            latest = prices(entry["data"]["markets"])
+            latest = prices(entry["data"].get("markets") or {})
             baseline = baselines.setdefault(entry["match"], dict(latest))
-            for key, before, price, change in moves(baseline, latest, args.threshold):
-                text = f"{names[entry['match']]}\n{describe(key)}: {before:.2f} -> {price:.2f} ({change:+.1f}%)"
+            moved = moves(baseline, latest, args.threshold)
+            if moved:
+                lines = [f"{describe(key)}: {before:.2f} -> {price:.2f} ({change:+.1f}%)" for key, before, price, change in moved]
+                text = "\n".join([names[entry["match"]], *lines])
                 if args.dry_run:
                     print(text)
+                    sent = True
                 else:
-                    send_telegram(token, chat_id, text)
-                baseline[key] = price
+                    sent = send_or_report(token, chat_id, text)
+                if sent:
+                    for key, _, price, _ in moved:
+                        baseline[key] = price
             for key, price in latest.items():
                 baseline.setdefault(key, price)
 
         if args.polls is None or polls < args.polls:
-            time.sleep(args.interval)
+            time.sleep(wait)
 
 
 if __name__ == "__main__":
